@@ -263,11 +263,11 @@ public abstract class MemberRef {
         }
 
         public void setHandle(int tag, String owner, String name, String desc) {
-            try {
-                this.handle = new org.objectweb.asm.Handle(tag, owner, name, desc, this.handle.isInterface());
-            } catch (NoSuchMethodError error) {
-                this.handle = new org.objectweb.asm.Handle(tag, owner, name, desc);
-            }
+            this.setHandle(tag, owner, name, desc, Handles.isInterface(this.handle));
+        }
+
+        public void setHandle(int tag, String owner, String name, String desc, boolean isInterface) {
+            this.handle = Handles.create(tag, owner, name, desc, isInterface);
         }
 
     }

@@ -80,6 +80,7 @@ public class MixinPlatformAgentFMLLegacy extends MixinPlatformAgentAbstract impl
     private static final String FML_CMDLINE_COREMODS = "fml.coreMods.load";
     private static final String FML_PLUGIN_WRAPPER_CLASS = "FMLPluginWrapper";
     private static final String FML_CORE_MOD_INSTANCE_FIELD = "coreModInstance";
+    private static final String FML_LOADED_PLUGINS_FIELD = "loadPlugins";
 
     private static final String MFATT_FORCELOADASMOD = "ForceLoadAsMod";
     private static final String MFATT_FMLCOREPLUGIN = "FMLCorePlugin";
@@ -238,7 +239,16 @@ public class MixinPlatformAgentFMLLegacy extends MixinPlatformAgentAbstract impl
         Method mdLoadCoreMod = this.clCoreModManager.getDeclaredMethod(GlobalProperties.getString(GlobalProperties.Keys.FML_LOAD_CORE_MOD,
                 MixinPlatformAgentFMLLegacy.LOAD_CORE_MOD_METHOD), LaunchClassLoader.class, String.class, File.class);
         mdLoadCoreMod.setAccessible(true);
-        ITweaker wrapper = (ITweaker)mdLoadCoreMod.invoke(null, Launch.classLoader, coreModName, this.file);
+        // Mark the core mod as loaded so that Mixin doesn't load it twice.
+        MixinPlatformAgentFMLLegacy.loadedCoreMods.add(coreModName);
+        ITweaker wrapper = null;
+        try {
+            wrapper = (ITweaker)mdLoadCoreMod.invoke(null, Launch.classLoader, coreModName, this.file);
+        } finally {
+            if (wrapper == null) {
+                MixinPlatformAgentFMLLegacy.loadedCoreMods.remove(coreModName);
+            }
+        }
         if (wrapper == null) {
             MixinPlatformAgentAbstract.logger.debug("Core plugin {} could not be loaded.", coreModName);
             return null;
@@ -248,7 +258,6 @@ public class MixinPlatformAgentFMLLegacy extends MixinPlatformAgentAbstract impl
         // and will NOT need to co-init the coremod
         this.initInjectionState = MixinPlatformAgentFMLLegacy.isTweakerQueued(MixinPlatformAgentFMLLegacy.FML_TWEAKER_INJECTION);
 
-        MixinPlatformAgentFMLLegacy.loadedCoreMods.add(coreModName);
         return wrapper;
     }
     
@@ -258,32 +267,42 @@ public class MixinPlatformAgentFMLLegacy extends MixinPlatformAgentAbstract impl
             return true;
         }
 
-        // The dev environment seems to load the mod twice, so just check it was already loaded once before.
-        if (GlobalProperties.<List<ITweaker>>get("FURMIXINBOOTER_DEV_ENVIRONMENT") != null) {
-            GlobalProperties.put("FURMIXINBOOTER_DEV_ENVIRONMENT", null);
-            return true;
+        // A coremod can start Mixin before Forge adds it to the loaded list, so return early!
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            if (coreModName.equals(frame.getClassName()) && ("<init>".equals(frame.getMethodName()) || "<clinit>".equals(frame.getMethodName()))) {
+                return true;
+            }
         }
-        
-        // Was it already loaded, check the tweakers list
+
+        // Forge may start the plugin before the wrapper shows up on the blackboard.
         try {
-            List<ITweaker> tweakers = GlobalProperties.<List<ITweaker>>get(MixinServiceLaunchWrapper.BLACKBOARD_KEY_TWEAKS);
-            if (tweakers == null) {
-                return false;
+            Field plugins = this.clCoreModManager.getDeclaredField(MixinPlatformAgentFMLLegacy.FML_LOADED_PLUGINS_FIELD);
+            plugins.setAccessible(true);
+
+            if (MixinPlatformAgentFMLLegacy.containsCoreMod((List<?>)plugins.get(null), coreModName)) return true;
+        } catch (ReflectiveOperationException ex) {
+            MixinPlatformAgentAbstract.logger.catching(org.spongepowered.asm.logging.Level.DEBUG, ex);
+        }
+
+        List<?> tweakers = GlobalProperties.get(MixinServiceLaunchWrapper.BLACKBOARD_KEY_TWEAKS);
+        return MixinPlatformAgentFMLLegacy.containsCoreMod(tweakers, coreModName);
+    }
+
+    private static boolean containsCoreMod(List<?> wrappers, String coreModName) {
+        if (wrappers == null) return false;
+
+        for (Object wrapper : wrappers) {
+            Class<?> type = wrapper.getClass();
+            if (!MixinPlatformAgentFMLLegacy.FML_PLUGIN_WRAPPER_CLASS.equals(type.getSimpleName())) continue;
+
+            try {
+                Field field = type.getField(MixinPlatformAgentFMLLegacy.FML_CORE_MOD_INSTANCE_FIELD);
+                field.setAccessible(true);
+
+                if (coreModName.equals(field.get(wrapper).getClass().getName())) return true;
+            } catch (ReflectiveOperationException ex) {
+                MixinPlatformAgentAbstract.logger.catching(org.spongepowered.asm.logging.Level.DEBUG, ex);
             }
-            
-            for (ITweaker tweaker : tweakers) {
-                Class<? extends ITweaker> tweakClass = tweaker.getClass();
-                if (MixinPlatformAgentFMLLegacy.FML_PLUGIN_WRAPPER_CLASS.equals(tweakClass.getSimpleName())) {
-                    Field fdCoreModInstance = tweakClass.getField(MixinPlatformAgentFMLLegacy.FML_CORE_MOD_INSTANCE_FIELD);
-                    fdCoreModInstance.setAccessible(true);
-                    Object coreMod = fdCoreModInstance.get(tweaker);
-                    if (coreModName.equals(coreMod.getClass().getName())) {
-                        return true;
-                    }
-                }
-            }
-        } catch (Exception ex) {
-//            ex.printStackTrace();
         }
 
         return false;

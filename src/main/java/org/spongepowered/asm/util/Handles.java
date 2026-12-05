@@ -37,7 +37,9 @@ import org.objectweb.asm.Opcodes;
  */
 public final class Handles {
 
-    public static final Handle LMF_HANDLE = new Handle(
+    private static final boolean HAS_INTERFACE_HANDLES = Handles.hasInterfaceHandles();
+
+    public static final Handle LMF_HANDLE = Handles.create(
             Opcodes.H_INVOKESTATIC,
             "java/lang/invoke/LambdaMetafactory",
             "metafactory",
@@ -45,7 +47,7 @@ public final class Handles {
             false
     );
 
-    public static final Handle ALT_LMF_HANDLE = new Handle(
+    public static final Handle ALT_LMF_HANDLE = Handles.create(
             Opcodes.H_INVOKESTATIC,
             "java/lang/invoke/LambdaMetafactory",
             "altMetafactory",
@@ -67,6 +69,32 @@ public final class Handles {
     };
 
     private Handles() {
+    }
+
+    private static boolean hasInterfaceHandles() {
+        try {
+            Handle.class.getMethod("isInterface");
+            return true;
+        } catch (NoSuchMethodException ex) {
+            return false;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    public static Handle create(int tag, String owner, String name, String desc, boolean isInterface) {
+        if (Handles.HAS_INTERFACE_HANDLES) {
+            return new Handle(tag, owner, name, desc, isInterface);
+        }
+
+        if (isInterface != (tag == Opcodes.H_INVOKEINTERFACE)) {
+            throw new IllegalArgumentException("This interface handle requires ASM 5.1 or newer: " + owner + "." + name + desc);
+        }
+
+        return new Handle(tag, owner, name, desc);
+    }
+
+    public static boolean isInterface(Handle handle) {
+        return Handles.HAS_INTERFACE_HANDLES ? handle.isInterface() : handle.getTag() == Opcodes.H_INVOKEINTERFACE;
     }
 
     public static boolean isField(Handle handle) {

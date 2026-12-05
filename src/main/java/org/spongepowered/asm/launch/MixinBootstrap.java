@@ -135,7 +135,7 @@ public abstract class MixinBootstrap {
     /**
      * Phase 1 of mixin initialisation
      */
-    static boolean start() {
+    public static boolean start() {
         if (MixinBootstrap.isSubsystemRegistered()) {
             if (!MixinBootstrap.checkSubsystemVersion()) {
                 throw new MixinInitialisationError("Mixin subsystem version " + MixinBootstrap.getActiveSubsystemVersion()
