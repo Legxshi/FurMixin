@@ -279,7 +279,9 @@ public class MixinPlatformAgentFMLLegacy extends MixinPlatformAgentAbstract impl
             Field plugins = this.clCoreModManager.getDeclaredField(MixinPlatformAgentFMLLegacy.FML_LOADED_PLUGINS_FIELD);
             plugins.setAccessible(true);
 
-            if (MixinPlatformAgentFMLLegacy.containsCoreMod((List<?>)plugins.get(null), coreModName)) return true;
+            if (MixinPlatformAgentFMLLegacy.containsCoreMod((List<?>)plugins.get(null), coreModName)) {
+                return true;
+            }
         } catch (ReflectiveOperationException ex) {
             MixinPlatformAgentAbstract.logger.catching(org.spongepowered.asm.logging.Level.DEBUG, ex);
         }
@@ -289,17 +291,23 @@ public class MixinPlatformAgentFMLLegacy extends MixinPlatformAgentAbstract impl
     }
 
     private static boolean containsCoreMod(List<?> wrappers, String coreModName) {
-        if (wrappers == null) return false;
+        if (wrappers == null) {
+            return false;
+        }
 
         for (Object wrapper : wrappers) {
             Class<?> type = wrapper.getClass();
-            if (!MixinPlatformAgentFMLLegacy.FML_PLUGIN_WRAPPER_CLASS.equals(type.getSimpleName())) continue;
+            if (!MixinPlatformAgentFMLLegacy.FML_PLUGIN_WRAPPER_CLASS.equals(type.getSimpleName())) {
+                continue;
+            }
 
             try {
                 Field field = type.getField(MixinPlatformAgentFMLLegacy.FML_CORE_MOD_INSTANCE_FIELD);
                 field.setAccessible(true);
 
-                if (coreModName.equals(field.get(wrapper).getClass().getName())) return true;
+                if (coreModName.equals(field.get(wrapper).getClass().getName())) {
+                    return true;
+                }
             } catch (ReflectiveOperationException ex) {
                 MixinPlatformAgentAbstract.logger.catching(org.spongepowered.asm.logging.Level.DEBUG, ex);
             }
